@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skin Lesion Analyzer</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#fff; --ink:#16212b; --muted:#66727f; --line:#dde3e9;
+    --accent:#0f766e; --accent-dark:#0b5a54; --danger:#b42318; --danger-bg:#fef3f2;
+    --bar:#cfe9e6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#10161c; --card:#18212a; --ink:#e8eef3; --muted:#91a0ad; --line:#2a3642;
+           --accent:#2dd4bf; --accent-dark:#5eead4; --danger:#fda29b; --danger-bg:#3a1a17; --bar:#1f3b3a; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:32px 16px 48px}
+  h1{font-size:1.6rem;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  #drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+        min-height:220px;border:2px dashed var(--line);border-radius:12px;cursor:pointer;
+        text-align:center;padding:16px;transition:border-color .15s, background .15s;overflow:hidden}
+  #drop:hover,#drop.over,#drop:focus-visible{border-color:var(--accent);outline:none;background:color-mix(in srgb,var(--accent) 6%,transparent)}
+  #drop .big{font-weight:600}
+  #drop .small{color:var(--muted);font-size:.9rem}
+  #preview{display:none;max-width:100%;max-height:340px;border-radius:8px}
+  #fileInput{display:none}
+  .row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+  button{font:inherit;border-radius:10px;padding:11px 20px;cursor:pointer;border:1px solid var(--line);
+         background:transparent;color:var(--ink)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;flex:1;min-width:160px}
+  @media (prefers-color-scheme: dark){ button.primary{color:#06201d} }
+  button.primary:hover:not(:disabled){background:var(--accent-dark)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  #fileName{margin-top:12px;color:var(--muted);font-size:.9rem;word-break:break-all}
+  #error{display:none;margin-top:16px;padding:12px 14px;border-radius:10px;
+         background:var(--danger-bg);color:var(--danger);font-size:.95rem}
+  #result{display:none;margin-top:20px}
+  .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .top .label{font-size:1.35rem;font-weight:700}
+  .top .conf{color:var(--muted)}
+  .bars{margin-top:14px;display:grid;gap:10px}
+  .bar-head{display:flex;justify-content:space-between;font-size:.92rem;margin-bottom:3px}
+  .track{height:10px;background:var(--bar);border-radius:99px;overflow:hidden}
+  .fill{height:100%;background:var(--accent);border-radius:99px;width:0;transition:width .5s ease}
+  .note{margin-top:20px;font-size:.85rem;color:var(--muted)}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;
+           border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Skin Lesion Analyzer</h1>
+  <p class="sub">Upload a skin image to classify it as Melanoma, Basal Cell Carcinoma or Dermatofibroma.</p>
+
+  <section class="card">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose an image">
+      <img id="preview" alt="Selected image preview">
+      <div id="prompt">
+        <div class="big">Click to choose an image</div>
+        <div class="small">or drag &amp; drop / paste it here &middot; JPG, PNG, WEBP up to 10&nbsp;MB</div>
+      </div>
+    </div>
+    <input id="fileInput" type="file" accept="image/*">
+    <div id="fileName"></div>
+
+    <div class="row">
+      <button id="analyzeBtn" class="primary" type="button" disabled>Analyze</button>
+      <button id="clearBtn" type="button" disabled>Clear</button>
+    </div>
+
+    <div id="error" role="alert"></div>
+
+    <div id="result" aria-live="polite">
+      <div class="top">
+        <div class="label" id="resLabel"></div>
+        <div class="conf" id="resConf"></div>
+      </div>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <p class="note">This tool is a student/research project and is not a medical diagnosis.
+      Please consult a dermatologist for any skin concern.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var MAX_BYTES = 10 * 1024 * 1024;
+  // If the page is opened from Flask (port 5001) use a relative URL; otherwise
+  // (Live Server, file://, ...) talk to the Flask backend directly.
+  var BACKEND = "http://127.0.0.1:5001";
+  var API_URL = (location.port === "5001") ? "/predict" : BACKEND + "/predict";
+  var $ = function (id) { return document.getElementById(id); };
+  var drop = $("drop"), input = $("fileInput"), preview = $("preview"), prompt_ = $("prompt"),
+      fileName = $("fileName"), analyzeBtn = $("analyzeBtn"), clearBtn = $("clearBtn"),
+      errBox = $("error"), result = $("result"), resLabel = $("resLabel"),
+      resConf = $("resConf"), bars = $("bars");
+
+  var currentFile = null;   // the single source of truth for what gets analyzed
+  var previewUrl = null;
+  var busy = false;
+
+  function showError(msg) { errBox.textContent = msg; errBox.style.display = "block"; }
+  function hideError() { errBox.style.display = "none"; errBox.textContent = ""; }
+
+  function refreshButtons() {
+    analyzeBtn.disabled = !currentFile || busy;
+    clearBtn.disabled = (!currentFile && result.style.display !== "block") || busy;
+  }
+
+  function setFile(file) {
+    hideError();
+    result.style.display = "none";
+    if (!file) return;
+    if (file.type && file.type.indexOf("image/") !== 0) {
+      showError("Please choose an image file (JPG, PNG, WEBP...).");
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      showError("Image is too large (max 10 MB).");
+      return;
+    }
+    currentFile = file;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.src = previewUrl;
+    preview.style.display = "block";
+    prompt_.style.display = "none";
+    fileName.textContent = file.name + " (" + Math.round(file.size / 1024) + " KB)";
+    refreshButtons();
+  }
+
+  function clearAll() {
+    currentFile = null;
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+    preview.removeAttribute("src");
+    preview.style.display = "none";
+    prompt_.style.display = "block";
+    fileName.textContent = "";
+    input.value = "";
+    result.style.display = "none";
+    hideError();
+    refreshButtons();
+  }
+
+  // ---- choosing files ----
+  drop.addEventListener("click", function () { if (!busy) input.click(); });
+  drop.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!busy) input.click(); }
+  });
+  input.addEventListener("change", function () {
+    var f = input.files && input.files[0];
+    if (f) setFile(f);
+  });
+
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+  // stop the browser from opening a file dropped outside the box
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+
+  document.addEventListener("paste", function (e) {
+    var items = (e.clipboardData && e.clipboardData.files) || [];
+    if (items.length) setFile(items[0]);
+  });
+
+  // XMLHttpRequest instead of fetch: some embedded browsers / extensions wrap fetch and
+  // break on FormData ("FormData object could not be cloned").
+  function sendImage(file) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", API_URL, true);
+      xhr.onload = function () {
+        var data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (_) {}
+        if (xhr.status < 200 || xhr.status >= 300) {
+          return reject(new Error((data && data.error) || ("Server error (" + xhr.status + ").")));
+        }
+        if (!data) return reject(new Error("Server returned an unexpected response."));
+        resolve(data);
+      };
+      xhr.onerror = function () { reject(new Error("Failed to fetch")); };
+      var fd = new FormData();
+      fd.append("image", file, file.name || "image.jpg");
+      xhr.send(fd);
+    });
+  }
+
+  // ---- analyze ----
+  analyzeBtn.addEventListener("click", function () {
+    if (!currentFile || busy) return;
+    hideError();
+    result.style.display = "none";
+    busy = true;
+    analyzeBtn.innerHTML = '<span class="spinner"></span>Analyzing...';
+    refreshButtons();
+
+    sendImage(currentFile)
+      .then(render)
+      .catch(function (err) {
+        var m = err && err.message ? err.message : String(err);
+        if (/Failed to fetch|NetworkError|Load failed/i.test(m)) {
+          m = "Cannot reach the server. Make sure app.py is running (python app.py) and then open http://127.0.0.1:5001 in the browser.";
+        }
+        showError(m);
+      })
+      .then(function () {
+        busy = false;
+        analyzeBtn.textContent = "Analyze";
+        refreshButtons();
+      });
+  });
+
+  function render(data) {
+    resLabel.textContent = data.prediction;
+    resConf.textContent = (data.confidence * 100).toFixed(1) + "% confidence";
+    bars.innerHTML = "";
+    (data.probabilities || []).forEach(function (p) {
+      var pct = (p.probability * 100);
+      var wrap = document.createElement("div");
+      var head = document.createElement("div");
+      head.className = "bar-head";
+      var a = document.createElement("span"); a.textContent = p.label;
+      var b = document.createElement("span"); b.textContent = pct.toFixed(1) + "%";
+      head.appendChild(a); head.appendChild(b);
+      var track = document.createElement("div"); track.className = "track";
+      var fill = document.createElement("div"); fill.className = "fill";
+      track.appendChild(fill);
+      wrap.appendChild(head); wrap.appendChild(track);
+      bars.appendChild(wrap);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { fill.style.width = pct + "%"; }); });
+    });
+    result.style.display = "block";
+    refreshButtons();
+  }
+
+  clearBtn.addEventListener("click", clearAll);
+  refreshButtons();
+})();
+</script>
+</body>
+</html>
