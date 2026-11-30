@@ -51,6 +51,22 @@
   .spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;
            border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:8px}
   @keyframes spin{to{transform:rotate(360deg)}}
+
+  .resources{margin-top:28px}
+  .resources h2{font-size:1.15rem;margin:0 0 4px}
+  .resources .sub{margin-bottom:14px;font-size:.95rem}
+  .links{display:grid;gap:12px}
+  a.link{display:flex;align-items:center;gap:14px;padding:14px 16px;text-decoration:none;color:var(--ink);
+         background:var(--card);border:1px solid var(--line);border-radius:12px;
+         transition:border-color .15s, transform .15s, box-shadow .15s}
+  a.link:hover,a.link:focus-visible{border-color:var(--accent);transform:translateY(-1px);
+         box-shadow:0 4px 14px rgba(0,0,0,.08);outline:none}
+  a.link .ico{flex:none;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;
+         font-size:1.3rem;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+  a.link .txt{flex:1;min-width:0}
+  a.link .t{font-weight:600}
+  a.link .d{color:var(--muted);font-size:.88rem}
+  a.link .go{flex:none;color:var(--accent);font-weight:600;font-size:.9rem;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -87,16 +103,53 @@
     <p class="note">This tool is a student/research project and is not a medical diagnosis.
       Please consult a dermatologist for any skin concern.</p>
   </section>
+
+  <section class="resources" aria-labelledby="resHead">
+    <h2 id="resHead">Project Resources</h2>
+    <p class="sub">Dataset, code, demonstration, report, video, GitHub and LinkedIn.</p>
+    <div class="links">
+      <a class="link" href="https://drive.google.com/drive/folders/1H9fVsxQEeSyZiGKGDvlsvSau_4KGVV37" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#128193;</span>
+        <span class="txt"><div class="t">Dataset &amp; Code</div><div class="d">Skin lesion images and the training / application code (Google Drive)</div></span>
+        <span class="go">Open &#8599;</span>
+      </a>
+      <a class="link" href="https://drive.google.com/drive/folders/19DzmPliz7UZTgUv6ObC3Pggxq8DN40FC" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#127916;</span>
+        <span class="txt"><div class="t">Model Predictions / Demonstration</div><div class="d">Sample predictions and a demo of the model in action (Google Drive)</div></span>
+        <span class="go">Open &#8599;</span>
+      </a>
+      <a class="link" href="https://docs.google.com/document/d/12vKAB5REe60Mf0zqcLltnfZswXSH5ofE/edit?usp=drivesdk&amp;ouid=115903283203737114709&amp;rtpof=true&amp;sd=true" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#128196;</span>
+        <span class="txt"><div class="t">Project Report</div><div class="d">Full written report of the project (Google Docs)</div></span>
+        <span class="go">Open &#8599;</span>
+      </a>
+      <a class="link" href="https://www.youtube.com/watch?v=8rQvXBjB_c0" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#127909;</span>
+        <span class="txt"><div class="t">Presentation &amp; YouTube Video</div><div class="d">Project presentation and walkthrough video (YouTube)</div></span>
+        <span class="go">Watch &#8599;</span>
+      </a>
+      <a class="link" href="https://github.com/UmmeTubarka/skin-cancer-classification" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#128025;</span>
+        <span class="txt"><div class="t">GitHub Repository</div><div class="d">Source code for the skin cancer classification project (GitHub)</div></span>
+        <span class="go">Open &#8599;</span>
+      </a>
+      <a class="link" href="https://www.linkedin.com/posts/ume-tubarka-307511343_deeplearning-artificialintelligence-machinelearning-share-7533177734076985345-nim0/?utm_source=share&amp;utm_medium=member_android&amp;rcm=ACoAAFYKBXcBm7pnU8P9pKC6-liN6pu1UD7GNiI" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true">&#128188;</span>
+        <span class="txt"><div class="t">LinkedIn Post</div><div class="d">Project announcement and discussion (LinkedIn)</div></span>
+        <span class="go">View &#8599;</span>
+      </a>
+    </div>
+  </section>
 </main>
 
 <script>
 (function () {
   "use strict";
   var MAX_BYTES = 10 * 1024 * 1024;
-  // If the page is opened from Flask (port 5001) use a relative URL; otherwise
+  // If the page is opened from Flask (port 5002) use a relative URL; otherwise
   // (Live Server, file://, ...) talk to the Flask backend directly.
-  var BACKEND = "http://127.0.0.1:5001";
-  var API_URL = (location.port === "5001") ? "/predict" : BACKEND + "/predict";
+  var BACKEND = "http://127.0.0.1:5002";
+  var API_URL = (location.port === "5002") ? "/predict" : BACKEND + "/predict";
   var $ = function (id) { return document.getElementById(id); };
   var drop = $("drop"), input = $("fileInput"), preview = $("preview"), prompt_ = $("prompt"),
       fileName = $("fileName"), analyzeBtn = $("analyzeBtn"), clearBtn = $("clearBtn"),
@@ -215,7 +268,7 @@
       .catch(function (err) {
         var m = err && err.message ? err.message : String(err);
         if (/Failed to fetch|NetworkError|Load failed/i.test(m)) {
-          m = "Cannot reach the server. Make sure app.py is running (python app.py) and then open http://127.0.0.1:5001 in the browser.";
+          m = "Cannot reach the server. Make sure app.py is running (python app.py) and then open http://127.0.0.1:5002 in the browser.";
         }
         showError(m);
       })
